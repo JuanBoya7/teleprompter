@@ -403,7 +403,7 @@ if(sync.pass)pull(true);else status(sync.tok?'':'Para traer los guiones del PC, 
 
 /* ---- lectura ---- */
 const pr=$('pr'),txt=$('txt');
-let lastTy=null,hudT=0,rtT=0,pos=0,playing=false,last=0,pxPerWord=1,total=1,nWords=1,raf=0;
+let prH=0,lastTy=null,hudT=0,rtT=0,pos=0,playing=false,last=0,pxPerWord=1,total=1,nWords=1,raf=0;
 function build(t){
   const blocks=t.replace(/\r/g,'').split(/\n\s*\n/);let h='';
   for(const b of blocks){let p='';
@@ -415,11 +415,12 @@ function build(t){
   txt.innerHTML=h+'<p class="end">— fin —</p>';nWords=Math.max(1,words(t))}
 function layout(){
   txt.style.fontSize=cfg.fs+'px';txt.style.width=cfg.an+'%';
-  const H=pr.clientHeight,my=H*cfg.ml/100;$('mark').style.top=my+'px';$('fadeTop').style.height=Math.max(0,my-cfg.fs*0.4)+'px';
-  total=Math.max(1,txt.scrollHeight-H*0.7);pxPerWord=total/nWords;draw()}
+  prH=pr.clientHeight;const my=prH*cfg.ml/100;$('mark').style.top=my+'px';$('fadeTop').style.height=Math.max(0,my-cfg.fs*0.4)+'px';
+  $('glass').style.transform=cfg.mir==='h'?'scaleX(-1)':'';
+  total=Math.max(1,txt.scrollHeight-prH*0.7);pxPerWord=total/nWords;lastTy=null;draw()}
 function draw(){
-  const my=pr.clientHeight*cfg.ml/100-cfg.fs*0.66;
-  const ty=Math.round((my-pos)*2)/2;if(ty!==lastTy){lastTy=ty;txt.style.transform=`translateY(${ty}px)`}$('glass').style.transform=cfg.mir==='h'?'scaleX(-1)':'';
+  const my=prH*cfg.ml/100-cfg.fs*0.66;
+  const ty=Math.round((my-pos)*2)/2;if(ty!==lastTy){lastTy=ty;txt.style.transform=`translate3d(0,${ty}px,0)`}
   if(performance.now()-hudT<250)return;hudT=performance.now();
   $('left').textContent='Quedan '+mmss((total-pos)/(pxPerWord*cfg.ppm/60))+' · '+cfg.ppm+' ppm'}
 function tick(t){
@@ -466,58 +467,86 @@ async function wake(){try{if('wakeLock' in navigator)lock=await navigator.wakeLo
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&pr.classList.contains('on'))wake()});
 
 /* cámara y grabación */
-let stream=null,recorder=null,chunks=[],recStart=0;const takes=[];
+let stream=null,recorder=null,chunks=[],recStart=0,camMeta={w:0,h:0,fps:0};const takes=[];
+function streamAlive(){return !!(stream&&stream.getTracks().length&&stream.getTracks().every(t=>t.readyState==='live'))}
 async function openCam(){
-  if(stream)return true;
-  const h=cfg.cal==='720'?720:1080;
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:h*16/9},height:{ideal:h},frameRate:{ideal:30,max:30}},audio:{echoCancellation:false,autoGainControl:false,noiseSuppression:true}});
+  if(streamAlive())return true;
+  closeCam();
+  const s=cfg.cal==='720'?720:1080,l=Math.round(s*16/9),por=innerHeight>=innerWidth;
+  const v={facingMode:'user',width:{ideal:por?s:l},height:{ideal:por?l:s},frameRate:{ideal:30,max:30}};
+  try{
+    try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:false,autoGainControl:false,noiseSuppression:false}})}
+    catch(e1){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:true})}
+    const vt=stream.getVideoTracks()[0],st=vt&&vt.getSettings?vt.getSettings():{};
+    camMeta={w:st.width||0,h:st.height||0,fps:Math.round(st.frameRate||0)};
     $('cam').srcObject=stream;watchCam();return true}
   catch(e){toast('Sin acceso a la cámara');return false}}
-let diag={gap:0,mute:0,frames:0,last:0,fps:null},fpsN=0,fpsT=0;
+let diag={gap:0,mute:0,frames:0,last:0,fps:null,chunks:0,dropAt:0,err:''},fpsN=0,fpsT=0,vfcId=0;
 function watchCam(){
-  const v=$('cam'),tr=stream.getVideoTracks()[0];
-  if(tr){tr.onmute=()=>{diag.mute++;if(recorder)toast('La cámara se pausó')};tr.onended=()=>{if(recorder)toast('La cámara se detuvo')}}
+  const v=$('cam'),vt=stream.getVideoTracks()[0],at=stream.getAudioTracks()[0];
+  if(vt){vt.onmute=()=>{diag.mute++;if(recorder)toast('La cámara se pausó')};vt.onended=()=>{diag.err=diag.err||'pista de video terminada';if(recorder)toast('La cámara se detuvo')}}
+  if(at){at.onended=()=>{diag.err=diag.err||'micrófono detenido'}}
   if(!v.requestVideoFrameCallback)return;
   const cb=(now)=>{if(!stream)return;
     if(recorder){diag.frames++;const g=(now-diag.last)/1000;if(g>diag.gap)diag.gap=g;diag.last=now}
     fpsN++;if(now-fpsT>=1000){diag.fps=Math.round(fpsN*1000/(now-fpsT));fpsN=0;fpsT=now}
-    v.requestVideoFrameCallback(cb)};
-  v.requestVideoFrameCallback(cb)}
-function closeCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;$('cam').srcObject=null}}
-function pickType(){const opts=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'];
+    vfcId=v.requestVideoFrameCallback(cb)};
+  vfcId=v.requestVideoFrameCallback(cb)}
+function closeCam(){const v=$('cam');if(vfcId&&v.cancelVideoFrameCallback)try{v.cancelVideoFrameCallback(vfcId)}catch(e){}vfcId=0;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null}}
+function pickType(){const opts=['video/mp4','video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.4D4028,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm'];
   return window.MediaRecorder?opts.find(t=>MediaRecorder.isTypeSupported(t))||'':''}
 function startRec(){
   const type=pickType();
-  try{recorder=new MediaRecorder(stream,{mimeType:type||undefined,videoBitsPerSecond:cfg.cal==='720'?3e6:5e6,audioBitsPerSecond:192000})}
-  catch(e){try{recorder=new MediaRecorder(stream)}catch(e2){toast('Este navegador no graba video');recorder=null;return}}
-  chunks=[];recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const opts={videoBitsPerSecond:cfg.cal==='720'?2.5e6:4e6,audioBitsPerSecond:128000};
+  if(type)opts.mimeType=type;
+  try{recorder=new MediaRecorder(stream,opts)}
+  catch(e){try{recorder=new MediaRecorder(stream,type?{mimeType:type}:undefined)}catch(e2){try{recorder=new MediaRecorder(stream)}catch(e3){toast('Este navegador no graba video');recorder=null;return}}}
+  chunks=[];
+  recorder.onerror=e=>{diag.err=(e.error&&e.error.message)||e.message||'error del grabador';toast('Error al grabar: '+diag.err)};
+  recorder.ondataavailable=e=>{if(e.data&&e.data.size){chunks.push(e.data);diag.chunks++;
+    const el=(Date.now()-recStart)/1000;
+    if(recorder&&recorder.state==='recording'&&el>4&&e.data.size<45000&&!diag.dropAt)diag.dropAt=Math.round(el)}};
   recorder.onstop=()=>{const t=recorder.mimeType||type||'video/mp4';const blob=new Blob(chunks,{type:t});
     const n=takes.length+1,ext=t.includes('webm')?'webm':'mp4';
     const d=new Date(),stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
-    takes.push({blob,url:URL.createObjectURL(blob),name:`toma-${n}-${stamp}.${ext}`,dur:(Date.now()-recStart)/1000,gap:diag.gap,mute:diag.mute,fps:diag.frames/Math.max(1,(Date.now()-recStart)/1000)});
+    const dur=(Date.now()-recStart)/1000;
+    takes.push({blob,url:URL.createObjectURL(blob),name:`toma-${n}-${stamp}.${ext}`,dur,gap:diag.gap,mute:diag.mute,fps:diag.frames/Math.max(1,dur),w:camMeta.w,h:camMeta.h,mime:t,chunks:diag.chunks,dropAt:diag.dropAt,err:diag.err});
     recorder=null;pr.classList.remove('recording');$('rec').classList.remove('on');showTakes()};
-  diag={gap:0,mute:0,frames:0,last:performance.now()};
-  recorder.start();recStart=Date.now();pr.classList.add('recording');$('rec').classList.add('on')}
+  diag={gap:0,mute:0,frames:0,last:performance.now(),fps:diag.fps,chunks:0,dropAt:0,err:''};
+  try{recorder.start(2000)}catch(e){recorder.start()}
+  recStart=Date.now();pr.classList.add('recording');$('rec').classList.add('on')}
 function stopRec(){setPlay(false);if(recorder&&recorder.state!=='inactive')recorder.stop()}
 $('stop').addEventListener('click',stopRec);
 
+function clearPreview(){const v=$('tkv');v.pause();v.removeAttribute('src');v.load()}
+function renderTakes(){
+  $('takes').innerHTML=takes.map((t,i)=>{
+    const warn=[];
+    if(t.err)warn.push(esc(t.err));
+    if(t.gap>0.5||t.mute)warn.push(`cámara detenida ${t.gap.toFixed(1)} s`);
+    if(t.dropAt)warn.push(`flujo cayó en ~${t.dropAt} s`);
+    const res=t.w&&t.h?` · ${t.w}×${t.h}`:'';
+    return `<div class="take"><span>Toma ${i+1} · ${mmss(t.dur)} · ${(t.blob.size/1048576).toFixed(1)} MB${res} · ${t.fps.toFixed(0)} c/s${warn.length?` · <b style="color:#ffb3b3">${warn.join(' · ')}</b>`:''}</span><button data-v="${i}">Ver</button><button class="pri" data-s="${i}">Guardar</button><button data-x="${i}" aria-label="Descartar toma">✕</button></div>`}).join('')}
 function showTakes(){
   $('tk').classList.add('on');const t=takes[takes.length-1];$('tkv').src=t.url;
   $('tkmsg').textContent='Revisa la toma. «Guardar» abre el menú de compartir: elige «Guardar video» para enviarla a Fotos.';
-  $('takes').innerHTML=takes.map((t,i)=>`<div class="take"><span>Toma ${i+1} · ${mmss(t.dur)} · ${(t.blob.size/1048576).toFixed(0)} MB · ${t.fps.toFixed(0)} cuadros/s${t.gap>0.5||t.mute?` · <b style="color:#ffb3b3">la cámara se detuvo ${t.gap.toFixed(1)} s</b>`:''}</span><button data-v="${i}">Ver</button><button class="pri" data-s="${i}">Guardar</button></div>`).join('')}
+  renderTakes()}
 $('takes').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.v!==undefined){$('tkv').src=takes[+b.dataset.v].url;$('tkv').play().catch(()=>{});return}
+  if(b.dataset.x!==undefined){const idx=+b.dataset.x,rm=takes.splice(idx,1)[0];if(rm){if($('tkv').src===rm.url)clearPreview();URL.revokeObjectURL(rm.url)}
+    if(takes.length)renderTakes();else{$('tk').classList.remove('on');clearPreview();if(cfg.grabar&&streamAlive())$('cam').play().catch(()=>{})}return}
   const t=takes[+b.dataset.s];const f=new File([t.blob],t.name,{type:t.blob.type});
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(err){if(err.name==='AbortError')return}
   const a=document.createElement('a');a.href=t.url;a.download=t.name;document.body.appendChild(a);a.click();a.remove();
   $('tkmsg').textContent='Si se abrió el reproductor, usa el botón de compartir de Safari y elige «Guardar video».'});
-$('otra').addEventListener('click',()=>{$('tk').classList.remove('on');$('tkv').pause();pos=0;setPlay(false)});
-$('volver').addEventListener('click',()=>{$('tk').classList.remove('on');$('tkv').pause();exitPr()});
+$('otra').addEventListener('click',async()=>{$('tk').classList.remove('on');clearPreview();pos=0;setPlay(false);
+  if(cfg.grabar){if(!streamAlive()){if(await openCam())pr.classList.add(cfg.vista==='full'?'cam-full':cfg.vista==='small'?'cam-small':'cam-none')}$('cam').play().catch(()=>{})}});
+$('volver').addEventListener('click',()=>{$('tk').classList.remove('on');clearPreview();exitPr()});
 
 async function enterPr(){
   flushEd();
   build($('guion').value);pr.className='on';
-  if(cfg.grabar){if(await openCam())pr.classList.add(cfg.vista==='full'?'cam-full':cfg.vista==='small'?'cam-small':'cam-none')}
+  if(cfg.grabar){if(await openCam()){pr.classList.add(cfg.vista==='full'?'cam-full':cfg.vista==='small'?'cam-small':'cam-none');$('cam').play().catch(()=>{})}}
   pos=0;setPlay(false);layout();wake();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(tick)}
 function exitPr(){if(recorder){stopRec();return}setPlay(false);pr.className='';cancelAnimationFrame(raf);closeCam();try{lock&&lock.release()}catch(e){}lock=null}
 $('empezar').addEventListener('click',enterPr);
