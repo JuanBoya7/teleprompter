@@ -305,8 +305,14 @@ $('cards').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 /* importar .md y .txt (botón o arrastrando al tablero) */
 async function importFiles(files){let n=0;
   for(const f of files){if(!/\.(md|txt)$/i.test(f.name)&&!/^text\//.test(f.type))continue;
-    const text=(await f.text()).replace(/\r/g,'');
-    scripts.push(ensure({id:'g'+Date.now()+'-'+n,title:f.name.replace(/\.(md|txt)$/i,''),text,upd:Date.now()}));n++}
+    let text=(await f.text()).replace(/\r/g,'').replace(/^\uFEFF/,'');const meta={};
+    const fm=text.match(/^---\n([\s\S]*?)\n---\n?/);
+    if(fm){for(const l of fm[1].split('\n')){const m=l.match(/^\s*([^:]+?)\s*:\s*(.*)$/);if(m)meta[m[1].toLowerCase()]=m[2].trim()}text=text.slice(fm[0].length)}
+    const title=meta.titulo||meta['título']||f.name.replace(/\.(md|txt)$/i,'');
+    const old=scripts.find(x=>x.title===title);
+    const rec=ensure(old||{id:'g'+Date.now()+'-'+n});
+    Object.assign(rec,{title,text:text.trim(),date:/^\d{4}-\d{2}-\d{2}$/.test(meta.fecha||'')?meta.fecha:rec.date,estado:EST[meta.estado]?meta.estado:rec.estado,upd:Date.now()});
+    if(!old)scripts.push(rec);n++}
   if(n){saveAll();schedulePush();renderMesa();status(`${n} ${n===1?'guion importado':'guiones importados'}`,'ok')}
   else status('Solo se importan archivos .md o .txt','err')}
 $('imp').addEventListener('change',()=>{importFiles([...$('imp').files]);$('imp').value=''});
