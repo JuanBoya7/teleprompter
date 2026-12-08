@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Prompter">
 <meta name="theme-color" content="#0d1214">
 <title>Teleprómter</title>
-<meta name="claude:search" content="Teleprómter para teléfono: se pega el guion, se ajusta la velocidad en palabras por minuto, el tamaño de letra y la línea de lectura, y el texto sube solo sobre fondo negro cerca de la cámara. Puede grabar con la cámara frontal y guardar la toma. Parecido a un prompter de estudio o a apps de autocue.">
+<meta name="claude:search" content="Teleprómter para teléfono con mesa de guiones: se preparan varios guiones en el PC con fecha y estado, se sincronizan cifrados al celular, se ajusta la velocidad en palabras por minuto, el tamaño de letra y la línea de lectura, y el texto sube solo sobre fondo negro cerca de la cámara. Puede grabar con la cámara frontal y guardar la toma. Parecido a un prompter de estudio o a apps de autocue.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -27,6 +27,7 @@ body{overflow-x:clip}
 button,select,input,textarea{font:inherit;color:inherit}
 button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 14px;cursor:pointer}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.fake{display:inline-flex;align-items:center;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 14px;cursor:pointer}
 .pri{background:var(--acc);color:#06201c;border-color:var(--acc);font-weight:700}
 /* editor */
 #ed{max-width:760px;margin:0 auto;padding:calc(var(--st) + 18px) max(16px,var(--sr)) calc(var(--sb) + 110px) max(16px,var(--sl))}
@@ -88,11 +89,66 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .take{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
 .take span{flex:1 1 140px;font-variant-numeric:tabular-nums}
 #tkmsg{color:var(--mut);font-size:14px;min-height:1.5em}
+/* vistas */
+body[data-v=mesa] #ed,body[data-v=mesa] #go,body[data-v=leer] #mesa{display:none}
+#aMesa{margin-bottom:12px}
+/* mesa de guiones */
+#mesa{max-width:1240px;margin:0 auto;padding:calc(var(--st) + 18px) max(16px,var(--sr)) calc(var(--sb) + 40px) max(16px,var(--sl))}
+#mesa.drop{outline:2px dashed var(--acc);outline-offset:-8px;border-radius:18px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 6px}
+.bar .grow{flex:1 1 220px;color:var(--mut);font-size:14px}
+#sst{font-size:14px;color:var(--mut);margin:0 2px 14px;min-height:1.4em}
+#sst.ok{color:var(--acc)}#sst.err{color:#ffb3b3}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ch,.cm,.cf{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#0a0f10;color:var(--acc);font-weight:700;font-size:14px}
+.ti{flex:1 1 160px;font-weight:700}
+.fe{flex:1 1 140px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#0a0f10;padding:0 10px;font-size:16px;color-scheme:dark}
+.es{flex:1 1 150px}
+.est-listo .es{border-color:var(--acc);color:var(--acc)}.est-grabado .es{color:var(--mut)}
+.est-grabado{opacity:.72}
+.card textarea{min-height:260px;margin:0;font-size:16px}
+.pv{display:none;margin:0;color:var(--mut);font-size:15px}
+.cf .st{flex:1 1 120px;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
+.cf .ed{display:none}
+.add{min-height:120px;border-style:dashed;background:transparent;color:var(--mut);font-size:17px}
+details.cfg{border:1px solid var(--line);border-radius:14px;padding:4px 14px;margin:0 0 16px;background:#10181b}
+details.cfg summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mut)}
+details.cfg .set{grid-template-columns:minmax(0,11em) minmax(0,1fr) auto}
+details.cfg input[type=password]{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 12px;font-size:16px;width:100%}
+details.cfg ol{margin:4px 0 10px;padding-left:1.2em;color:var(--mut);font-size:14px}
+details.cfg a{color:var(--acc)}
+@media (max-width:700px){.card textarea{display:none}.card.open textarea{display:block}.pv{display:block}.card.open .pv{display:none}.cf .ed{display:inline-block}.cf .st{flex-basis:100%}details.cfg .set{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){#rec::before{animation:none}}
 </style>
 </head>
 <body>
+<main id="mesa">
+  <h1>Guiones</h1>
+  <p class="sub">Prepáralos en el PC; el celular los trae al abrir el teleprómter.</p>
+  <div class="bar">
+    <span class="grow" id="resumen"></span>
+    <input id="imp" type="file" accept=".md,.txt,text/plain,text/markdown" multiple hidden><button id="impB">Importar archivos</button>
+    <button id="bajar">Actualizar</button>
+    <button id="subir" class="pri">Subir al celular</button>
+  </div>
+  <p id="sst"></p>
+  <details class="cfg" id="cfgS"><summary>Sincronización</summary>
+    <div class="set"><label for="pass">Contraseña de los guiones</label><input id="pass" type="password" autocomplete="new-password"><button id="passB">Guardar</button></div>
+    <p class="hint">La misma en el PC y en el celular. Los guiones viajan cifrados con ella; sin ella nadie puede leerlos.</p>
+    <div class="set"><label for="tok">Token de GitHub (solo PC)</label><input id="tok" type="password" autocomplete="off"><button id="tokB">Guardar</button></div>
+    <ol>
+      <li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>.</li>
+      <li>Repository access: <b>Only select repositories</b> → <b>teleprompter</b>.</li>
+      <li>Permissions → Repository → <b>Contents: Read and write</b>. Genera el token y pégalo aquí.</li>
+    </ol>
+    <p class="hint">El celular no necesita token: solo la contraseña.</p>
+  </details>
+  <div id="cards"></div>
+</main>
 <main id="ed">
+  <button id="aMesa">← Guiones</button>
   <h1>Teleprómter</h1>
   <p class="sub">Pega el guion, ajusta el ritmo y lee mirando al lente.</p>
   <div class="row">
@@ -103,7 +159,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <input id="titulo" type="text" placeholder="Título del guion" aria-label="Título" style="width:100%;margin-top:10px">
   <textarea id="guion" aria-label="Guion" spellcheck="true"></textarea>
   <p id="stats"></p>
-  <p class="hint">Marcas: <code># Sección</code> al inicio de línea · <code>[pausa]</code> · <code>*énfasis*</code>. Se guarda solo en este teléfono.</p>
+  <p class="hint">Marcas: <code># Sección</code> al inicio de línea · <code>[pausa]</code> · <code>*énfasis*</code>.</p>
 
   <fieldset><legend>Lectura</legend>
     <div class="set"><label for="ppm">Velocidad</label><input id="ppm" type="range" min="80" max="240" step="5"><output id="oppm"></output></div>
@@ -156,7 +212,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 {
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const EJEMPLO={id:'ej',title:'Ejemplo: la mente que narra',text:`# Inicio
+const EJEMPLO={id:'ej',synced:1,title:'Ejemplo: la mente que narra',text:`# Inicio
 Hoy quiero contarte algo que pasa en consulta casi todos los días.
 [pausa]
 Llega alguien y me dice: *no puedo dejar de pensar en eso*.
@@ -179,26 +235,168 @@ const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&q
 const words=t=>t.replace(/^#.*$/gm,' ').replace(/\[pausa\]|\/\//gi,' ').split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).length;
 const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 
-/* ---- editor ---- */
+/* ---- datos ---- */
+const ensure=s=>{s.upd=s.upd||0;s.date=s.date||'';s.estado=s.estado||'borrador';s.title=s.title||'';s.text=s.text||'';return s};
+scripts.forEach(ensure);
+const ensureOne=()=>{if(!scripts.length)scripts=[ensure({id:'g'+Date.now(),title:'Guion 1',text:''})];if(!cur())cfg.cur=scripts[0].id};
+let tTouch;const touch=s=>{s.upd=Date.now();clearTimeout(tTouch);tTouch=setTimeout(()=>{saveAll();schedulePush()},400)};
+const forget=id=>{sync.del[id]=Date.now();saveSync()};
+
+/* ---- editor (vista Leer) ---- */
 function renderList(){$('lista').innerHTML=scripts.map(s=>`<option value="${esc(s.id)}"${s.id===cfg.cur?' selected':''}>${esc(s.title||'Sin título')}</option>`).join('')}
 function loadCur(){const s=cur();$('titulo').value=s.title;$('guion').value=s.text;stats()}
 function stats(){const n=words($('guion').value);$('stats').innerHTML=`<b>${n}</b> palabras · unos <b>${mmss(n/cfg.ppm*60)}</b> a ${cfg.ppm} ppm`}
+function flushEd(){const s=cur();if(s&&s.text!==$('guion').value){s.text=$('guion').value;touch(s)}}
 const ranges={ppm:v=>v+' ppm',fs:v=>v+' px',an:v=>v+' %',ml:v=>v+' %'};
 for(const k in ranges){const el=$(k);el.value=cfg[k];$('o'+k).textContent=ranges[k](cfg[k]);
   el.addEventListener('input',()=>{cfg[k]=+el.value;$('o'+k).textContent=ranges[k](cfg[k]);if(k==='ppm')stats();saveAll()})}
 for(const k of ['cd','mir','vista','cal']){$(k).value=String(cfg[k]);$(k).addEventListener('change',()=>{cfg[k]=k==='cd'?+$(k).value:$(k).value;saveAll()})}
 $('grabar').checked=cfg.grabar;$('grabar').addEventListener('change',()=>{cfg.grabar=$('grabar').checked;saveAll()});
 let tSave;
-$('guion').addEventListener('input',()=>{stats();clearTimeout(tSave);tSave=setTimeout(()=>{cur().text=$('guion').value;saveAll()},400)});
-$('titulo').addEventListener('input',()=>{cur().title=$('titulo').value;saveAll();renderList()});
-$('lista').addEventListener('change',()=>{cur().text=$('guion').value;cfg.cur=$('lista').value;saveAll();loadCur()});
-$('nuevo').addEventListener('click',()=>{cur().text=$('guion').value;const s={id:'g'+Date.now(),title:'Guion '+(scripts.length+1),text:''};scripts.unshift(s);cfg.cur=s.id;saveAll();renderList();loadCur();$('guion').focus()});
+$('guion').addEventListener('input',()=>{stats();const x=cur();if(x){x.text=$('guion').value;touch(x)}});
+$('titulo').addEventListener('input',()=>{const s=cur();s.title=$('titulo').value;touch(s);renderList()});
+$('lista').addEventListener('change',()=>{flushEd();cfg.cur=$('lista').value;saveAll();loadCur()});
+$('nuevo').addEventListener('click',()=>{flushEd();const s=ensure({id:'g'+Date.now(),title:'Guion '+(scripts.length+1),text:''});scripts.push(s);cfg.cur=s.id;touch(s);renderList();loadCur();$('guion').focus()});
 let armed=0;
 $('borrar').addEventListener('click',()=>{
-  if(Date.now()-armed>3000){armed=Date.now();$('borrar').textContent='¿Seguro?';setTimeout(()=>$('borrar').textContent='Borrar',3000);return}
-  scripts=scripts.filter(s=>s.id!==cfg.cur);if(!scripts.length)scripts=[{id:'g'+Date.now(),title:'Guion 1',text:''}];
-  cfg.cur=scripts[0].id;saveAll();renderList();loadCur();$('borrar').textContent='Borrar';armed=0});
-renderList();loadCur();
+  if(Date.now()-armed>3000){armed=Date.now();$('borrar').textContent='¿Seguro?';clearTimeout($('borrar')._t);$('borrar')._t=setTimeout(()=>{$('borrar').textContent='Borrar';armed=0},3000);return}
+  forget(cfg.cur);scripts=scripts.filter(s=>s.id!==cfg.cur);ensureOne();cfg.cur=scripts[0].id;saveAll();schedulePush();renderList();loadCur();$('borrar').textContent='Borrar';armed=0});
+
+/* ---- vistas ---- */
+function view(v){document.body.dataset.v=v;cfg.view=v;saveAll();if(v==='mesa')renderMesa();else{renderList();loadCur()}scrollTo(0,0)}
+$('aMesa').addEventListener('click',()=>{flushEd();view('mesa')});
+
+/* ---- mesa de guiones ---- */
+const EST={borrador:'Borrador',listo:'Listo para grabar',grabado:'Grabado'};
+const sorted=()=>[...scripts].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
+const preview=t=>t.replace(/^#.*$/gm,'').replace(/\[pausa\]|\*/gi,'').replace(/\s+/g,' ').trim().slice(0,120);
+function card(s,i){const n=words(s.text);
+  return `<article class="card est-${esc(s.estado)}" data-id="${esc(s.id)}">
+  <div class="ch"><span class="num">${i+1}</span><input class="ti" type="text" value="${esc(s.title)}" placeholder="Título" aria-label="Título"></div>
+  <div class="cm"><input class="fe" type="date" value="${esc(s.date)}" aria-label="Fecha de grabación"><select class="es" aria-label="Estado">${Object.entries(EST).map(([k,v])=>`<option value="${k}"${k===s.estado?' selected':''}>${v}</option>`).join('')}</select></div>
+  <textarea class="tx" aria-label="Guion" placeholder="Escribe o pega el guion">${esc(s.text)}</textarea>
+  <p class="pv">${esc(preview(s.text))||'Sin texto'}</p>
+  <div class="cf"><span class="st">${n} palabras · ${mmss(n/cfg.ppm*60)}</span><button class="ed">Editar</button><button class="del">Borrar</button><button class="pri lee">Leer</button></div></article>`}
+function renderMesa(){
+  $('cards').innerHTML=sorted().map(card).join('')+'<button class="add" id="add">+ Agregar guion</button>';
+  resumen();$('subir').style.display=sync.tok?'':'none'}
+function resumen(){const listos=scripts.filter(s=>s.estado==='listo').length;
+  $('resumen').textContent=`${scripts.length} ${scripts.length===1?'guion':'guiones'} · ${listos} ${listos===1?'listo':'listos'} para grabar`}
+const byCard=el=>{const c=el.closest('.card');return c?[c,scripts.find(s=>s.id===c.dataset.id)]:[null,null]};
+$('cards').addEventListener('input',e=>{const [c,s]=byCard(e.target);if(!s)return;
+  if(e.target.classList.contains('ti'))s.title=e.target.value;
+  else if(e.target.classList.contains('tx')){s.text=e.target.value;const n=words(s.text);c.querySelector('.st').textContent=`${n} palabras · ${mmss(n/cfg.ppm*60)}`;c.querySelector('.pv').textContent=preview(s.text)||'Sin texto'}
+  else return;
+  touch(s)});
+$('cards').addEventListener('change',e=>{const [c,s]=byCard(e.target);if(!s)return;
+  if(e.target.classList.contains('fe')){s.date=e.target.value;touch(s)}
+  else if(e.target.classList.contains('es')){s.estado=e.target.value;c.classList.remove('est-borrador','est-listo','est-grabado');c.classList.add('est-'+s.estado);touch(s);resumen()}});
+let armedC=null;
+$('cards').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='add'){const s=ensure({id:'g'+Date.now(),title:'Guion '+(scripts.length+1),text:''});scripts.push(s);touch(s);renderMesa();
+    const c=$('cards').querySelector(`[data-id="${s.id}"]`);c.classList.add('open');c.querySelector('.ed').textContent='Cerrar';c.scrollIntoView({block:'center'});const ti=c.querySelector('.ti');ti.focus();ti.select();return}
+  const [c,s]=byCard(b);if(!s)return;
+  if(b.classList.contains('lee')){cfg.cur=s.id;view('leer')}
+  else if(b.classList.contains('ed')){c.classList.toggle('open');b.textContent=c.classList.contains('open')?'Cerrar':'Editar'}
+  else if(b.classList.contains('del')){
+    if(armedC!==s.id){$('cards').querySelectorAll('.del').forEach(x=>x.textContent='Borrar');armedC=s.id;b.textContent='¿Seguro?';setTimeout(()=>{if(armedC===s.id){armedC=null;b.textContent='Borrar'}},3000);return}
+    armedC=null;forget(s.id);scripts=scripts.filter(x=>x.id!==s.id);ensureOne();saveAll();schedulePush();renderMesa()}});
+
+/* importar .md y .txt (botón o arrastrando al tablero) */
+async function importFiles(files){let n=0;
+  for(const f of files){if(!/\.(md|txt)$/i.test(f.name)&&!/^text\//.test(f.type))continue;
+    const text=(await f.text()).replace(/\r/g,'');
+    scripts.push(ensure({id:'g'+Date.now()+'-'+n,title:f.name.replace(/\.(md|txt)$/i,''),text,upd:Date.now()}));n++}
+  if(n){saveAll();schedulePush();renderMesa();status(`${n} ${n===1?'guion importado':'guiones importados'}`,'ok')}
+  else status('Solo se importan archivos .md o .txt','err')}
+$('imp').addEventListener('change',()=>{importFiles([...$('imp').files]);$('imp').value=''});
+$('impB').addEventListener('click',()=>$('imp').click());
+const mesa=$('mesa');
+mesa.addEventListener('dragover',e=>{e.preventDefault();mesa.classList.add('drop')});
+mesa.addEventListener('dragleave',e=>{if(e.target===mesa)mesa.classList.remove('drop')});
+mesa.addEventListener('drop',e=>{e.preventDefault();mesa.classList.remove('drop');importFiles([...e.dataTransfer.files])});
+
+/* ---- sincronización: archivo cifrado en la rama «guiones» del repositorio ---- */
+const API='https://api.github.com/repos/JuanBoya7/teleprompter/contents/guiones.json.enc',BR='guiones';
+const sync=Object.assign({pass:'',tok:'',del:{},etag:'',force:false},store.get('tp.sync',{}));if(!sync.del)sync.del={};
+const saveSync=()=>store.set('tp.sync',sync);
+function status(t,k){const e=$('sst');e.textContent=t;e.className=k||''}
+const b64=u=>{let r='';for(let i=0;i<u.length;i+=0x8000)r+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(r)};
+const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function key(salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(sync.pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function seal(obj){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(salt),new TextEncoder().encode(JSON.stringify(obj)));
+  return JSON.stringify({v:1,s:b64(salt),i:b64(iv),c:b64(new Uint8Array(ct))})}
+async function unseal(t){const o=JSON.parse(t);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.i)},await key(unb64(o.s)),unb64(o.c));
+  return JSON.parse(new TextDecoder().decode(pt))}
+async function fetchRemote(useEtag,allowBad){
+  if(!window.crypto||!crypto.subtle)throw new Error('Este navegador no puede descifrar: abre la página con https.');
+  const h={Accept:'application/vnd.github+json'};if(sync.tok)h.Authorization='Bearer '+sync.tok;
+  if(useEtag&&sync.etag)h['If-None-Match']=sync.etag;
+  const r=await fetch(API+'?ref='+BR,{headers:h,cache:'no-cache'});
+  if(r.status===304)return 'same';
+  if(r.status===404)return null;
+  if(!r.ok)throw new Error(r.status===401?'El token no es válido':r.status===403?'GitHub limitó las consultas; intenta en unos minutos':'GitHub respondió '+r.status+'; intenta en un momento');
+  const j=await r.json();if(!j.content)throw new Error('El archivo de guiones es demasiado grande');let data;
+  try{data=await unseal(new TextDecoder().decode(unb64(j.content.replace(/\s/g,''))))}
+  catch(e){if(allowBad)return {data:null,sha:j.sha};throw new Error('Contraseña incorrecta: no coincide con la de los guiones subidos')}
+  return {data,sha:j.sha,etag:r.headers.get('ETag')||''}}
+function merge(remote){
+  const del=Object.assign({},remote.del||{});for(const k in sync.del)del[k]=Math.max(del[k]||0,sync.del[k]);sync.del=del;
+  const R=(remote.items||[]).map(ensure),out=[];
+  for(const r of R){if((del[r.id]||0)>=r.upd)continue;r.synced=1;
+    const l=scripts.find(s=>s.id===r.id);
+    if(l&&l.upd>r.upd){l.synced=1;out.push(l)}else if(!l&&(del[r.id]||0)>=r.upd)continue;else out.push(r)}
+  for(const l of scripts)if(!R.find(r=>r.id===l.id)&&!l.synced&&!((del[l.id]||0)>=l.upd))out.push(l);
+  return out}
+const ng=n=>n+(n===1?' guion':' guiones');
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'hace un momento':m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} días`};
+const editing=()=>document.activeElement&&document.activeElement.matches('textarea,input[type=text],input[type=date],select');
+function refresh(){if(editing()){pend=true;return}pend=false;if(document.body.dataset.v==='mesa')renderMesa();else{renderList();loadCur()}}
+document.addEventListener('focusout',e=>{if(pend&&!(e.relatedTarget&&e.relatedTarget.matches&&e.relatedTarget.matches('textarea,input,select')))setTimeout(refresh,0)});
+let busy=false,lastPull=0,pend=false;
+async function pull(silent){
+  if(!sync.pass){if(!silent){status('Escribe la contraseña de los guiones en «Sincronización».','err');$('cfgS').open=true}return}
+  if(busy)return;busy=true;status('Buscando guiones…');lastPull=Date.now();
+  try{const r=await fetchRemote(silent);
+    if(r==='same'){status('Al día · '+ng(scripts.length),'ok');return}
+    if(!r){status(sync.tok?'Aún no hay guiones subidos: toca «Subir al celular».':'Aún no hay guiones subidos desde el PC.');return}
+    const before=JSON.stringify(scripts);scripts=merge(r.data);sync.etag=r.etag;ensureOne();saveSync();saveAll();
+    if(JSON.stringify(scripts)!==before)refresh();
+    status(`Al día · ${ng(scripts.length)} · subidos ${ago(r.data.updated)}`,'ok')}
+  catch(e){status(e.message,'err')}finally{busy=false}}
+let pushT;
+function schedulePush(){if(!sync.tok||!sync.pass)return;clearTimeout(pushT);pushT=setTimeout(push,6000);status('Cambios sin subir…')}
+async function push(){
+  if(!sync.pass||!sync.tok){status('Para subir falta la contraseña o el token (ver «Sincronización»).','err');$('cfgS').open=true;return}
+  if(busy){schedulePush();return}busy=true;clearTimeout(pushT);status('Subiendo…');
+  try{
+    for(let k=0;k<2;k++){
+      flushEd();
+      const r=await fetchRemote(false,sync.force);const before=JSON.stringify(scripts);
+      if(r&&!r.data&&!sync.force)throw new Error('Contraseña incorrecta');
+      if(r&&r.data)scripts=merge(r.data);
+      const sent=scripts.map(x=>x.id);
+      const body={message:'Guiones actualizados',branch:BR,content:btoa(await seal({updated:Date.now(),items:scripts,del:sync.del}))};if(r)body.sha=r.sha;
+      const res=await fetch(API,{method:'PUT',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+sync.tok,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(res.ok){scripts.forEach(x=>{if(sent.includes(x.id))x.synced=1});sync.force=false;sync.etag='';saveSync();saveAll();if(JSON.stringify(scripts)!==before)refresh();
+        status(`Subido · ${ng(scripts.length)} · el celular los trae al abrir`,'ok');return}
+      if(res.status===401||res.status===403||res.status===404)throw new Error('El token no tiene permiso: revisa «Contents: Read and write» en el repositorio teleprompter.');
+      if(res.status!==409&&res.status!==422)throw new Error('GitHub respondió '+res.status)}
+    throw new Error('Otro equipo subió al mismo tiempo; toca «Subir al celular» de nuevo.')}
+  catch(e){status(e.message,'err')}finally{busy=false}}
+$('pass').value=sync.pass;$('tok').value=sync.tok;
+$('passB').addEventListener('click',()=>{const np=$('pass').value.trim();if(sync.tok&&sync.pass&&np!==sync.pass)sync.force=true;sync.pass=np;sync.etag='';saveSync();status(sync.pass?'Contraseña guardada.':'Sin contraseña.','ok');if(sync.pass)pull()});
+$('tokB').addEventListener('click',()=>{sync.tok=$('tok').value.trim();saveSync();renderMesa();status(sync.tok?'Token guardado en este equipo.':'Token borrado.','ok')});
+$('bajar').addEventListener('click',()=>pull(false));
+$('subir').addEventListener('click',push);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!sync.tok&&!$('pr').classList.contains('on')&&Date.now()-lastPull>30000)pull(true)});
+
+ensureOne();
+view(cfg.view==='leer'?'leer':'mesa');
+if(sync.pass)pull(true);else status(sync.tok?'':'Para traer los guiones del PC, abre «Sincronización».');
 
 /* ---- lectura ---- */
 const pr=$('pr'),txt=$('txt');
@@ -314,7 +512,7 @@ $('otra').addEventListener('click',()=>{$('tk').classList.remove('on');$('tkv').
 $('volver').addEventListener('click',()=>{$('tk').classList.remove('on');$('tkv').pause();exitPr()});
 
 async function enterPr(){
-  cur().text=$('guion').value;saveAll();
+  flushEd();
   build($('guion').value);pr.className='on';
   if(cfg.grabar){if(await openCam())pr.classList.add(cfg.vista==='full'?'cam-full':cfg.vista==='small'?'cam-small':'cam-none')}
   pos=0;setPlay(false);layout();wake();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(tick)}
