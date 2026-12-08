@@ -64,7 +64,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 #txt p{margin:0 0 .9em}
 #txt .sec{font-size:.5em;color:var(--acc);letter-spacing:.02em;margin:1.2em 0 .5em}
 #txt .pau{display:block;text-align:center;color:#6d8080;font-size:.6em;margin:-.3em 0 .6em}
-#txt em{font-style:normal;color:#ffe9a8}
+#txt b{font-weight:700;color:#fff}
 #txt .end{color:#566;text-align:center;font-size:.5em;padding-bottom:70vh}
 #mark{position:absolute;left:0;right:0;height:0;border-top:2px solid rgba(95,208,192,.55);z-index:2;pointer-events:none}
 #mark::before,#mark::after{content:"";position:absolute;top:-9px;border:8px solid transparent}
@@ -159,7 +159,7 @@ details.cfg a{color:var(--acc)}
   <input id="titulo" type="text" placeholder="Título del guion" aria-label="Título" style="width:100%;margin-top:10px">
   <textarea id="guion" aria-label="Guion" spellcheck="true"></textarea>
   <p id="stats"></p>
-  <p class="hint">Marcas: <code># Sección</code> al inicio de línea · <code>[pausa]</code> · <code>*énfasis*</code>.</p>
+  <p class="hint">Opcional: <code>[pausa]</code> marca una pausa y <code>*palabra*</code> se lee en negrita.</p>
 
   <fieldset><legend>Lectura</legend>
     <div class="set"><label for="ppm">Velocidad</label><input id="ppm" type="range" min="80" max="240" step="5"><output id="oppm"></output></div>
@@ -212,19 +212,16 @@ details.cfg a{color:var(--acc)}
 {
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const EJEMPLO={id:'ej',synced:1,title:'Ejemplo: la mente que narra',text:`# Inicio
-Hoy quiero contarte algo que pasa en consulta casi todos los días.
+const EJEMPLO={id:'ej',synced:1,title:'Ejemplo: la mente que narra',text:`Hoy quiero contarte algo que pasa en consulta casi todos los días.
 [pausa]
-Llega alguien y me dice: *no puedo dejar de pensar en eso*.
+Llega alguien y me dice: no puedo dejar de pensar en eso.
 Y lo entiendo. La mente es como una radio que no se apaga.
 
-# Idea central
 No se trata de callarla.
 Se trata de notar que está sonando, y seguir caminando hacia lo que te importa.
 [pausa]
-La próxima vez que aparezca ese pensamiento, prueba decirle: *gracias, mente*.
+La próxima vez que aparezca ese pensamiento, prueba decirle: gracias, mente.
 
-# Cierre
 Si esto te sirvió, guárdalo para cuando lo necesites.`};
 let scripts=store.get('tp.scripts',null)||[EJEMPLO];
 const cfg=Object.assign({ppm:140,fs:44,an:90,ml:22,cd:3,mir:'none',grabar:false,vista:'small',cal:'1080',cur:scripts[0].id},store.get('tp.cfg',{}));
@@ -411,8 +408,8 @@ function build(t){
   const blocks=t.replace(/\r/g,'').split(/\n\s*\n/);let h='';
   for(const b of blocks){let p='';
     for(const line of b.split('\n')){const l=line.trim();if(!l)continue;
-      if(/^#/.test(l)){if(p){h+=`<p>${p}</p>`;p=''}h+=`<div class="sec">${esc(l.replace(/^#+\s*/,''))}</div>`;continue}
-      const seg=esc(l).replace(/\*([^*]+)\*/g,'<em>$1</em>').replace(/\[pausa\]|\/\//gi,'<span class="pau">· · ·</span>');
+      if(/^#/.test(l)){if(p){h+=`<p>${p}</p>`;p=''}continue}
+      const seg=esc(l).replace(/\*([^*]+)\*/g,'<b>$1</b>').replace(/\[pausa\]|\/\//gi,'<span class="pau">· · ·</span>');
       p+=(p?' ':'')+seg}
     if(p)h+=`<p>${p}</p>`}
   txt.innerHTML=h+'<p class="end">— fin —</p>';nWords=Math.max(1,words(t))}
