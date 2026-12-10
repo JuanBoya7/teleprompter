@@ -183,7 +183,7 @@ details.cfg a{color:var(--acc)}
   <fieldset><legend>Cámara</legend>
     <label class="chk"><input id="grabar" type="checkbox"> Grabar con la cámara frontal mientras leo</label>
     <div class="set"><label for="vista">Vista de cámara</label><select id="vista"><option value="small">Recuadro pequeño</option><option value="full">Detrás del texto</option><option value="none">Oculta</option></select></div>
-    <div class="set"><label for="cal">Calidad</label><select id="cal"><option value="1080">1080p</option><option value="720">720p (archivos livianos)</option></select></div>
+    <div class="set"><label for="cal">Calidad</label><select id="cal"><option value="1080">1080p (alta calidad)</option><option value="4k">4K si la cámara lo da (máxima nitidez, archivos pesados)</option><option value="720">720p (archivos livianos)</option></select></div>
     <div class="set"><label for="mic">Volumen de voz</label><select id="mic"><option value="1">Normal</option><option value="3.2">Alto (recomendado)</option><option value="4.8">Muy alto</option></select></div>
     <p class="hint">La línea de lectura arriba deja tus ojos pegados al lente. En vertical graba en 9:16 listo para reels.</p>
   </fieldset>
@@ -262,7 +262,7 @@ function flushEd(){const s=cur();if(s&&s.text!==$('guion').value){s.text=$('guio
 const ranges={ppm:v=>v+' ppm',fs:v=>v+' px',an:v=>v+' %',ml:v=>+v===0?'Arriba':+v===50?'Centro':v+' %'};
 for(const k in ranges){const el=$(k);el.value=cfg[k];$('o'+k).textContent=ranges[k](cfg[k]);
   el.addEventListener('input',()=>{cfg[k]=+el.value;$('o'+k).textContent=ranges[k](cfg[k]);if(k==='ppm')stats();saveAll()})}
-for(const k of ['cd','mir','vista','cal','mic']){$(k).value=String(cfg[k]);$(k).addEventListener('change',()=>{cfg[k]=k==='cd'?+$(k).value:$(k).value;saveAll()})}
+for(const k of ['cd','mir','vista','cal','mic']){$(k).value=String(cfg[k]);$(k).addEventListener('change',()=>{cfg[k]=k==='cd'?+$(k).value:$(k).value;saveAll();if(k==='cal'&&!recorder&&typeof closeCam==='function')closeCam()})}
 $('hl').checked=cfg.hl!==false;$('hl').addEventListener('change',()=>{cfg.hl=$('hl').checked;txt.classList.toggle('hl',cfg.hl);saveAll()});
 $('grabar').checked=cfg.grabar;$('grabar').addEventListener('change',()=>{cfg.grabar=$('grabar').checked;saveAll()});
 let tSave;
@@ -566,7 +566,7 @@ function streamAlive(){return !!(stream&&stream.getTracks().length&&stream.getTr
 async function openCam(){
   if(streamAlive())return true;
   closeCam();
-  const s=cfg.cal==='720'?720:1080,l=Math.round(s*16/9),por=innerHeight>=innerWidth;
+  const s=cfg.cal==='720'?720:cfg.cal==='4k'?2160:1080,l=Math.round(s*16/9),por=innerHeight>=innerWidth;
   const v={facingMode:'user',width:{ideal:por?s:l},height:{ideal:por?l:s},aspectRatio:{ideal:por?9/16:16/9},frameRate:{ideal:30,max:30}};
   try{
     try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:false,autoGainControl:false,noiseSuppression:false}})}
@@ -575,7 +575,9 @@ async function openCam(){
     let st=vt&&vt.getSettings?vt.getSettings():{};
     if(por&&vt&&vt.applyConstraints&&st.width&&st.height&&st.width>st.height){
       try{await vt.applyConstraints({aspectRatio:{ideal:9/16},width:{ideal:s},height:{ideal:l}});st=vt.getSettings()}catch(e){}
-      if(st.width>st.height){try{await vt.applyConstraints({aspectRatio:{exact:9/16}});st=vt.getSettings()}catch(e){}}}
+      if(st.width>st.height){try{await vt.applyConstraints({aspectRatio:{exact:9/16}});st=vt.getSettings()}catch(e){}}
+      // Si sigue horizontal, el recorte 9:16 sale de una franja angosta: pedir la fuente más grande para no perder nitidez.
+      if(st.width>st.height&&cfg.cal!=='720'&&st.height<1920){try{await vt.applyConstraints({width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30,max:30}});st=vt.getSettings()}catch(e){}}}
     camMeta={w:st.width||0,h:st.height||0,fps:Math.round(st.frameRate||0)};
     $('cam').srcObject=stream;watchCam();return true}
   catch(e){toast('Sin acceso a la cámara');return false}}
@@ -599,9 +601,9 @@ function buildRecStream(){
   let vTrack=stream.getVideoTracks()[0];
   recMeta={w:vw,h:vh};
   if(por&&vw>vh&&vw>0&&vh>0){
-    const th=cfg.cal==='720'?1280:(vh>=1600?1920:1280),tw=Math.round(th*9/16)&~1;
+    const want=cfg.cal==='720'?1280:cfg.cal==='4k'?3840:1920,th=Math.min(want,vh)&~1,tw=Math.round(th*9/16)&~1;
     cropCvs=document.createElement('canvas');cropCvs.width=tw;cropCvs.height=th;
-    const ctx=cropCvs.getContext('2d',{alpha:false});
+    const ctx=cropCvs.getContext('2d',{alpha:false});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     const srcW=Math.min(vw,Math.round(vh*9/16)),srcX=Math.round((vw-srcW)/2);
     const paint=()=>{if(!cropCvs||!stream)return;ctx.drawImage(camEl,srcX,0,srcW,vh,0,0,tw,th)};
     paint();
@@ -628,7 +630,8 @@ function buildRecStream(){
   return new MediaStream([vTrack,...(aTrack?[aTrack]:[])])}
 function startRec(){
   const recStream=buildRecStream(),type=pickType();
-  const opts={videoBitsPerSecond:cfg.cal==='720'?2.5e6:4e6,audioBitsPerSecond:128000};
+  // Cerca de lo que usa la app Cámara en H.264 (1080p30 ≈ 16 Mbps); 4 Mbps borraba el detalle de piel y fondo.
+  const opts={videoBitsPerSecond:cfg.cal==='720'?6e6:cfg.cal==='4k'?40e6:16e6,audioBitsPerSecond:192000};
   if(type)opts.mimeType=type;
   try{recorder=new MediaRecorder(recStream,opts)}
   catch(e){try{recorder=new MediaRecorder(recStream,type?{mimeType:type}:undefined)}catch(e2){try{recorder=new MediaRecorder(recStream)}catch(e3){cleanupRec();toast('Este navegador no graba video');recorder=null;return}}}
@@ -641,7 +644,7 @@ function startRec(){
     const n=takes.length+1,ext=t.includes('webm')?'webm':'mp4';
     const d=new Date(),stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
     const dur=(Date.now()-recStart)/1000;
-    takes.push({blob,url:URL.createObjectURL(blob),name:`toma-${n}-${stamp}.${ext}`,dur,gap:diag.gap,mute:diag.mute,fps:diag.frames/Math.max(1,dur),w:recMeta.w,h:recMeta.h,mime:t,chunks:diag.chunks,dropAt:diag.dropAt,err:diag.err});
+    takes.push({blob,url:URL.createObjectURL(blob),name:`toma-${n}-${stamp}.${ext}`,dur,gap:diag.gap,mute:diag.mute,fps:diag.frames/Math.max(1,dur),w:recMeta.w,h:recMeta.h,cw:camMeta.w,ch:camMeta.h,mime:t,chunks:diag.chunks,dropAt:diag.dropAt,err:diag.err});
     cleanupRec();recorder=null;pr.classList.remove('recording');$('rec').classList.remove('on');showTakes()};
   diag={gap:0,mute:0,frames:0,last:performance.now(),fps:diag.fps,chunks:0,dropAt:0,err:''};
   try{recorder.start(2000)}catch(e){recorder.start()}
@@ -656,7 +659,7 @@ function renderTakes(){
     if(t.err)warn.push(esc(t.err));
     if(t.gap>0.5||t.mute)warn.push(`cámara detenida ${t.gap.toFixed(1)} s`);
     if(t.dropAt)warn.push(`flujo cayó en ~${t.dropAt} s`);
-    const res=t.w&&t.h?` · ${t.w}×${t.h}`:'';
+    const res=t.w&&t.h?` · ${t.w}×${t.h}${t.cw&&(t.cw!==t.w||t.ch!==t.h)?` (cámara ${t.cw}×${t.ch})`:''} · ${((t.blob.size*8)/1e6/Math.max(1,t.dur)).toFixed(1)} Mbps`:'';
     return `<div class="take"><span>Toma ${i+1} · ${mmss(t.dur)} · ${(t.blob.size/1048576).toFixed(1)} MB${res} · ${t.fps.toFixed(0)} c/s${warn.length?` · <b style="color:#ffb3b3">${warn.join(' · ')}</b>`:''}</span><button data-v="${i}">Ver</button><button class="pri" data-s="${i}">Guardar</button><button data-x="${i}" aria-label="Descartar toma">✕</button></div>`}).join('')}
 function showTakes(){
   $('tk').classList.add('on');const t=takes[takes.length-1];$('tkv').src=t.url;
